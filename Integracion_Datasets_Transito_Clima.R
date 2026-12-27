@@ -224,7 +224,62 @@ integrar_transito_clima <- function(accidentes_df, clima_franjas_df, solo_londre
 }
 
 
-#' 1.5 Exportar datasets procesados a archivos CSV
+#' 1.5 Enriquecer ubicación geográfica (Distrito, Barrio y Ciudad) vía Postcodes.io
+#'
+#' @param df Dataframe que contiene columnas `latitude` y `longitude`.
+#' @param max_registros Número máximo de filas a consultar (útil para pruebas).
+#' @return Dataframe con las nuevas columnas: `distrito`, `barrio`, `ciudad_region`.
+enriquecer_ubicacion_postcodes <- function(df, max_registros = nrow(df)) {
+  n_total <- min(nrow(df), max_registros)
+  sub_df <- df[1:n_total, ]
+  
+  sub_df$distrito <- NA_character_
+  sub_df$barrio <- NA_character_
+  sub_df$ciudad_region <- NA_character_
+  
+  url_api <- "https://api.postcodes.io/postcodes"
+  tamano_lote <- 100
+  indices <- seq(1, n_total, by = tamano_lote)
+  
+  message(paste("[Postcodes.io] Consultando ubicación inversa para", n_total, "registros..."))
+  
+  for (inicio in indices) {
+    fin <- min(inicio + tamano_lote - 1, n_total)
+    geolocations <- lapply(inicio:fin, function(i) {
+      list(
+        longitude = sub_df$longitude[i],
+        latitude = sub_df$latitude[i],
+        radius = 500,
+        limit = 1
+      )
+    })
+    
+    respuesta <- POST(url = url_api, body = list(geolocations = geolocations), encode = "json")
+    
+    if (status_code(respuesta) == 200) {
+      contenido <- content(respuesta, as = "text", encoding = "UTF-8")
+      datos_json <- fromJSON(contenido, simplifyVector = FALSE)
+      
+      for (j in seq_along(datos_json$result)) {
+        idx_fila <- inicio + j - 1
+        res_lista <- datos_json$result[[j]]$result
+        if (!is.null(res_lista) && length(res_lista) > 0) {
+          info <- res_lista[[1]]
+          sub_df$distrito[idx_fila] <- ifelse(is.null(info$admin_district), NA_character_, info$admin_district)
+          sub_df$barrio[idx_fila] <- ifelse(is.null(info$admin_ward), NA_character_, info$admin_ward)
+          sub_df$ciudad_region[idx_fila] <- ifelse(is.null(info$region), NA_character_, info$region)
+        }
+      }
+    } else {
+      warning(paste("Error HTTP en lote", inicio, "-", fin, ":", status_code(respuesta)))
+    }
+  }
+  
+  return(sub_df)
+}
+
+
+#' 1.6 Exportar datasets procesados a archivos CSV
 #'
 #' @param df_accidentes Dataframe de accidentes limpios.
 #' @param df_clima Dataframe de clima en franjas.

@@ -136,6 +136,18 @@ def construir_grafo(csv_path, limite=None):
         if pd.notna(ciudad) and ciudad != "":
             g.add((ubic_id, SCHEMA.addressLocality, Literal(str(ciudad))))
 
+        distrito = f.get("distrito")
+        if pd.notna(distrito) and distrito != "":
+            g.add((ubic_id, EX.distrito, Literal(str(distrito))))
+
+        barrio = f.get("barrio")
+        if pd.notna(barrio) and barrio != "":
+            g.add((ubic_id, EX.barrio, Literal(str(barrio))))
+
+        ciudad_region = f.get("ciudad_region")
+        if pd.notna(ciudad_region) and ciudad_region != "":
+            g.add((ubic_id, SCHEMA.addressRegion, Literal(str(ciudad_region))))
+
         g.add((acc_id, SCHEMA.location, ubic_id))
 
         # =====================================================================

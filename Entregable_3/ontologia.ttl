@@ -126,3 +126,19 @@ ex:esFranjaLluviosa rdf:type rdf:Property ;
     rdfs:domain ex:ObservacionMeteorologica ;
     rdfs:range  xsd:boolean ;
     rdfs:label "es franja lluviosa"@es .
+
+# ==============================================================================
+# 6. PROPIEDADES DE DATOS DE LA UBICACIÓN GEOGRÁFICA
+# ==============================================================================
+
+ex:distrito rdf:type rdf:Property ;
+    rdfs:domain ex:UbicacionGeo ;
+    rdfs:range  xsd:string ;
+    rdfs:label "distrito"@es ;
+    rdfs:comment "Distrito o Borough administrativo de Londres obtenido mediante geocodificación inversa."@es .
+
+ex:barrio rdf:type rdf:Property ;
+    rdfs:domain ex:UbicacionGeo ;
+    rdfs:range  xsd:string ;
+    rdfs:label "barrio"@es ;
+    rdfs:comment "Barrio o circunscripción (ward) donde ocurrió el accidente."@es .
