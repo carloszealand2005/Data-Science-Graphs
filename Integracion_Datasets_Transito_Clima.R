@@ -23,6 +23,7 @@ suppressPackageStartupMessages({
 #' @param variables Vector de nombres de columnas a seleccionar.
 #' @param bbox Lista con los límites geográficos (lat_min, lat_max, lon_min, lon_max).
 #' @return Dataframe con los accidentes limpios y enriquecidos semánticamente.
+
 extraer_limpiar_transito <- function(
   ruta_csv,
   variables = c(
@@ -349,7 +350,11 @@ ejecutar_pipeline_completo <- function() {
     solo_londres = TRUE
   )
   
-  # Paso 5: Exportación de resultados limpios
+  # Paso 5: Distrito, barrio y región vía Postcodes.io (función 1.5)
+  # Consulta la API una vez por cada fila; en un dataset grande tarda bastante.
+  dataset_integrado <- enriquecer_ubicacion_postcodes(dataset_integrado)
+  
+  # Paso 6: Exportación de resultados limpios
   exportar_datasets(
     df_accidentes = accidentes_limpios,
     df_clima = clima_franjas,
@@ -360,7 +365,8 @@ ejecutar_pipeline_completo <- function() {
   # Vista previa de control
   cat("\n=== VISTA PREVIA DEL DATASET INTEGRADO (5 PRIMEROS REGISTROS) ===\n")
   columnas_preview <- c("collision_index", "date", "time", "franja_horaria", 
-                        "severidad_desc", "clima_franja_id", "temp_promedio_c", 
+                        "severidad_desc", "distrito", "barrio", "ciudad_region",
+                        "clima_franja_id", "temp_promedio_c", 
                         "precipitacion_mm", "es_franja_lluviosa")
   print(head(dataset_integrado[, columnas_preview], 5))
   
