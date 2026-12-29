@@ -146,7 +146,7 @@ def construir_grafo(csv_path, limite=None):
 
         ciudad_region = f.get("ciudad_region")
         if pd.notna(ciudad_region) and ciudad_region != "":
-            g.add((ubic_id, SCHEMA.addressRegion, Literal(str(ciudad_region))))
+            g.add((ubic_id, EX.ciudadRegion, Literal(str(ciudad_region))))
 
         g.add((acc_id, SCHEMA.location, ubic_id))
 
@@ -224,13 +224,13 @@ def construir_grafo(csv_path, limite=None):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Convierte el CSV integrado a RDF Turtle (Entregable 3).")
+        description="Convierte el CSV integrado a RDF Turtle")
     parser.add_argument(
         "csv", nargs="?", default="Files/dataset_integrado_londres.csv",
         help="Ruta al CSV integrado (por defecto Files/dataset_integrado_londres.csv)")
     parser.add_argument(
-        "-o", "--output", default="Entregable_3/datos.ttl",
-        help="Archivo Turtle de salida (por defecto Entregable_3/datos.ttl)")
+        "-o", "--output", default="Files/datos.ttl",
+        help="Archivo Turtle de salida (por defecto Files/datos.ttl)")
     parser.add_argument(
         "--limit", type=int, default=None,
         help="Procesa solo las primeras N filas (útil para pruebas)")

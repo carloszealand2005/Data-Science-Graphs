@@ -12,11 +12,6 @@
 
 El presente proyecto tiene como objetivo trabajar con datos de diferentes fuentes para unificarlos en una sola fuente en formato de grafos. Para trabajar con este tipo de información se utilizan objetos en formato RDF (Resource Description Framework). Nos permiten conectar información que puede ser desplegada posteriormente en una herramienta como GraphDB para su visualización. 
 
-Información recopilada del curso por @carloszealand2005
-
-
-*https://colossal-parent-f2f.notion.site/RDF-Resource-Description-Framework-400788962cf58082bed2ffddf23703c8?source=copy_link*
-
 ---
 
 ### Fuentes de información
@@ -33,244 +28,83 @@ _Fuentes de datos:_
 ---
 ### Setup
 
-Lorem ipsum text
+Para inicializar el proyecto, se necesita: 
 
----
+* **[R](https://www.r-project.org/)** — lenguaje y entorno para ejecución de scripts `.R` (de forma opcional se puede usar [RStudio](https://posit.co/download/rstudio-desktop/) como IDE).
+* **[Python](https://www.python.org/downloads/)** — necesario para ejecutar el conversor `csv_a_rdf.py`.
+* **[GraphDB](https://www.ontotext.com/products/graphdb/)** — para importar y consultar los archivos `.ttl`.
 
+Con el archivo disponible en `Files/londres_accidentes_5years.csv`, ejecutar el script de integración que fue escrito en R de datasets con el comando:
 
-### Explicación de la integración de datos.
-En el [archivo de la integración de los datos](Integracion_Datasets_Transito_Clima.R) escrito en R se hará la unificación de ambas fuentes de datos
-
----
-Para los accidentes de tránsito de usa [Files/londres_accidentes_5years.csv](Files/londres_accidentes_5years.csv), en el que principalmente se escogen los siguientes atributos:
-
-| Variable | Descripción |
-| :--- | :--- |
-| `collision_index` | Identificador único del accidente |
-| `collision_year` | Año en que ocurrió el accidente |
-| `date` | Fecha del accidente |
-| `time` | Hora del accidente |
-| `latitude` | Latitud geográfica del punto del siniestro |
-| `longitude` | Longitud geográfica del punto del siniestro |
-| `collision_severity` | Gravedad del accidente (Mortal, Grave, Leve) |
-| `number_of_vehicles` | Cantidad de vehículos involucrados |
-| `number_of_casualties` | Cantidad de víctimas registradas |
-| `speed_limit` | Límite de velocidad de la vía (mph) |
-| `road_type` | Tipo de vía o carretera |
-| `light_conditions` | Condiciones de iluminación al momento del choque |
-| `weather_conditions` | Condiciones climáticas reportadas en el lugar |
-| `road_surface_conditions` | Estado de la superficie de la calzada (seca, mojada, etc.) |
-| `urban_or_rural_area` | Clasificación de la zona (urbana o rural) |
-
-
----
-
-
-Se descartan los accidentes de trásntio que NO tienen la longitud, altitud, hora o fecha, ya que es la forma principal con la que se puede relacionar con la información meteorológica
-
-```R
-
-  # Limpieza: descartar nulos en geolocalización, fecha o registro de hora
-  # Funciona como un filter, si una condición no se cumple, se descarta.
-  accidentes_limpios <- subset(
-    accidentes,
-    !is.na(latitude) & !is.na(longitude) & !is.na(date) & !is.na(time) & time != ""
-  )
-  
+```bash
+Rscript Integracion_Datasets_Transito_Clima.R
 ```
+Adicionalmente, se puede abrir el archivo en RStudio y ejecutar todo el script.
 
-Incluido también se hicieron pequeñas modificaciones, por ejemplo, en la gravedad del accidente se transformaron los datos en rangos del 1 al 3 en formato de texto, así como la zona rural y urbana.  
+Una vez ejecutado, esto generará tres archivos en la carpeta `Files/`:
 
-
-```R
-# Enriquecimiento semántico y partición temporal en franjas horarias
-  accidentes_limpios <- accidentes_limpios %>%
-    mutate(
-      severidad_desc = case_when(
-        collision_severity == 1 ~ "Mortal",
-        collision_severity == 2 ~ "Grave",
-        collision_severity == 3 ~ "Leve",
-        TRUE ~ "Desconocido"
-      ),
-      zona_desc = case_when(
-        urban_or_rural_area == 1 ~ "Urbana",
-        urban_or_rural_area == 2 ~ "Rural",
-        TRUE ~ "Sin asignar"
-      ),
-
-```
-
-
-Para asegurar una mayor consistencia de datos, los días se dividen en 4 franjas horarias, para evitar el siguiente escenario: 
-
-
-
-> Si lluvió por la mañana a las 03:00H y el accidente ocurre a las 21:00H, el accidente constará en un dato de día lluvioso cuándo no fue así. 
->
-> — Leonardo Mendieta
-
-```R
-      # Hora entera de 0 a 23
-      # Consigue los dos primeros caracteres de la hora EJ: 23:56 -> 23
-      # Y transforma ese 23 a entero.
-      hora_entera = as.integer(substr(time, 1, 2)),
-      
-      # Partición en 4 franjas del día (6 horas cada una)
-      franja_horaria = case_when(
-        hora_entera >= 0 & hora_entera < 6  ~ "Madrugada",
-        hora_entera >= 6 & hora_entera < 12 ~ "Mañana",
-        hora_entera >= 12 & hora_entera < 18 ~ "Tarde",
-        hora_entera >= 18 & hora_entera <= 23 ~ "Noche",
-        TRUE ~ "No determinada"
-      ),
-```
-
----
-<br>
-Para la información meteorológica, se harán llamadas a la API desde R, en la que se recuperarán las siguientes variables:
-
-<br>
-
-| Variable | Descripción |
-| :--- | :--- |
-| `temperature_2m` | Temperatura del aire a 2 metros de altura (°C) |
-| `precipitation` | Precipitación total horaria: lluvia, chubascos y nieve (mm) |
-| `rain` | Lluvia líquida horaria registrada (mm) |
-| `wind_speed_10m` | Velocidad del viento a 10 metros de altura (km/h) |
-
-La petición devolverá los resultados que cumplan las siguientes condiciones para que coincidan con la información extraida de los accidentes de tránsito. Tener en cuenta que la latitud y longitud mostrada corresponden a la zona de la ciudad de Londres. 
-
-```R
-extraer_clima_horario_open_meteo <- function(
-  latitud = 51.5074,
-  longitud = -0.1278,
-  fecha_inicio = "2021-01-01",
-  fecha_fin = "2025-12-31",
-) { # Realizar petición }
-```
-
-El resultado de esta petición devuelve 1 fila por cada hora del día, todos los 5 años del rango especificado (2021-2025), lo que corresponde a 43824 filas en total. 
-
-
-Posteriormente para comprimir esta información, se sacará el promedio de cada una de las variables por cada franja horaria. Empezando por crear las variables de la franja horaria en la función 3: 
-
-```R
- clima_horario <- clima_horario %>%
-    mutate(
-      franja_horaria = case_when(
-        hora >= 0 & hora < 6  ~ "Madrugada",
-        hora >= 6 & hora < 12 ~ "Mañana",
-        hora >= 12 & hora < 18 ~ "Tarde",
-        hora >= 18 & hora <= 23 ~ "Noche",
-        TRUE ~ "No determinada"
-      ),
-      codigo_franja = case_when(
-        franja_horaria == "Madrugada" ~ "MAD",
-        franja_horaria == "Mañana"    ~ "MAN",
-        franja_horaria == "Tarde"     ~ "TAR",
-        franja_horaria == "Noche"     ~ "NOC",
-        TRUE ~ "ND"
-      )
-    )
-```
-
-Una vez creada la información de las franjas horarias, cada franja tendrá sus registros correspondientes de la siguiente manera: 
-* La temperatura será el promedio de las 6 horas de su franja
-* Se sacará la temperatura máxima y mínima de esa franja
-* Se sumará la precipitación en mm de las 6 horas
-* Se sumará la cantidad de lluvia en las 6 horas
-* Se obtendrá el viento máximo de esas 6 horas.
-
-```R
- # Agregación estadística por intervalo de 6 horas
-  clima_franjas <- clima_horario %>%
-    group_by(date, franja_horaria, codigo_franja) %>%
-    summarise(
-      temp_promedio_c = round(mean(temperature_2m, na.rm = TRUE), 2),
-      temp_max_c = round(max(temperature_2m, na.rm = TRUE), 2),
-      temp_min_c = round(min(temperature_2m, na.rm = TRUE), 2),
-      precipitacion_mm = round(sum(precipitation, na.rm = TRUE), 2),
-      lluvia_mm = round(sum(rain, na.rm = TRUE), 2),
-      viento_max_kmh = round(max(wind_speed_10m, na.rm = TRUE), 2),
-      .groups = "drop"
-    )
-```
-
-A lo anterior se le agregarán atributos para su posterior trabajo en los grafos.
-En cuánto al ID, corresponderá con el prefijo CLIMA_LON, seguido de la fecha y el ID del código de la franja definido previamente. Por ejemplo, la madrugada del 3 de enero del 2023 tendrá: **CLIMA_LON_20230103_MAD**
-
-Adicionalmente se agregará si la franja es lluviosa y si la cantidad de lluvia es considerable. 
-```R
- mutate(
-      # Identificador unívoco para el Grafo de Conocimiento (Entidad ClimaFranja)
-      clima_franja_id = paste0("CLIMA_LON_", format(date, "%Y%m%d"), "_", codigo_franja),
-      ciudad = "Londres",
-      # Indicadores analíticos en la franja
-      es_franja_lluviosa = ifelse(precipitacion_mm >= 0.5, TRUE, FALSE),
-      lluvia_fuerte_franja = ifelse(precipitacion_mm >= 5.0, TRUE, FALSE)
-    ) %>%
-    select(-codigo_franja)
-```
-
-Ejemplo de registro del dataset transformado:
-
-| `date` | `franja_horaria` | `temp_promedio_c` | `temp_max_c` | `temp_min_c` | `precipitacion_mm` | `lluvia_mm` | `viento_max_kmh` | `clima_franja_id` | `ciudad` | `es_franja_lluviosa` | `lluvia_fuerte_franja` |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- | :--- | :---: | :---: |
-| `2021-01-01` | Madrugada | -1.33 | -0.2 | -2.4 | 0 | 0 | 6.9 | `CLIMA_LON_20210101_MAD` | Londres | `FALSE` | `FALSE` |
-| `2021-01-01` | Noche | 3.85 | 4.1 | 3.4 | 0.4 | 0.4 | 10.2 | `CLIMA_LON_20210101_NOC` | Londres | `FALSE` | `FALSE` |
-
-
-
----
-
-Para la integración de ambas fuentes de datos ya procesadas, se unirán usando el dato común la fecha y la franja horaria. 
-
-
-Correspondiente a la función 4: 
-```R
-# Llave compuesta: date (Fecha) y franja_horaria (Madrugada, Mañana, Tarde, Noche)
-  dataset_integrado <- base_accidentes %>%
-    left_join(clima_franjas_df, by = c("date", "franja_horaria"))
-```
-La función 4 adicionalmente admite la condición para extraer todos los accidentes de tránsito del país para la unión de información, o solamente filtrar por los que sean de Londres
-
-```R
-  base_accidentes <- if (solo_londres) {
-    accidentes_df %>% filter(en_londres == TRUE)
-  } else {
-    accidentes_df
-  }
-  
-```
-
-La función 5 tiene como objetivo agregar nuevos campos basados en la altitud y longitud, usando una API gratuita que nos permite obtener el distrito, barrio y ciudad_region del accidente.
-
-API: **https://api.postcodes.io/postcodes**
-
-El autor de la función 5 es @AntiGravity, no entiendo el flujo, pero como entrada necesita el dataframe consolidado y devuelve el nuevo dataset con las tres columnas mostradas a continuación: 
-
-| `latitude` | `longitude` | `distrito` | `barrio` | `ciudad_region` |
-| :---: | :---: | :--- | :--- | :--- |
-| `51.51911` | `-0.09728` | City of London | Farringdon Within | London |
-| `51.57187` | `0.13674` | Barking and Dagenham | Chadwell Heath | London |
-
-
-<br>
-Finalmente en la función 6 se hace la exportación de los archivos dónde se especifica la carpeta de salida. 
-
-Se exportará:
  * Dataset de accidentes procesados (accidentes_inglaterra_limpio.csv)
  * Dataset de información meteorológica procesada por franjas (clima_londres_franjas_2021_2025.csv)
- * Dataset integrado de ambas fuentes incluida la ubicación usando la API de PostCodes. (dataset_integrado_londres.csv)
+ * **Dataset integrado de ambas fuentes incluida la ubicación usando la API de PostCodes. (dataset_integrado_londres.csv)**
 
-La ruta en este repositorio es en Files/ (una vez ejecutado el archivo .R)
+Este último archivo es el que usaremos para generar los triples. Para ello, ejecutar el script de conversión del archivo .csv a triples en formato .ttl:
 
-Todo el flujo explicado se llamará en la función **ejecutar_pipeline_completo()**
+```bash
+python csv_a_rdf.py
+```
+
+Este script leerá `Files/dataset_integrado_londres.csv` y generará el archivo de salida con los triples RDF en **`Files/datos.ttl`**, el cual junto con `Files/ontologia.ttl` estará listo para importarse en GraphDB.
 
 
-Ejemplo de 2 filas del dataset unificado
+Una vez cargado los dos archivos, ejecutamos [GraphDB](https://graphdb.ontotext.com) y en un repositorio nuevo cargamos ambos archivos en la sección >Import > Upload RDF files.
 
-----
+NOTA: Primero cargar el archivo ontologia.ttl y posteriormente el archivo datos.ttl
 
 
-FLUJO RESUMIDO: 
+![](./images/upload_graphdb.png)
+
+
+---
+### Resultados
+
+Una vez se haya hecho la importación en GraphDB, se cuenta con 124539 accidentes de tránsito, en 7243 registros de observaciones meteorológicas. Debido a que cada observación meteorológica está dividida en franjas de 6 horas en todos los días disponibles, muchos accidentes comparten esta misma franja. 
+
+Consulta de resultados en SPARQL:
+
+```R 
+PREFIX ex: <http://datos.utpl.edu.ec/ontologia/accidentes#>
+
+SELECT ?clase (COUNT(DISTINCT ?nodo) AS ?total)
+WHERE {
+    VALUES ?clase {
+        ex:AccidenteTransito
+        ex:UbicacionGeo
+        ex:FranjaHoraria
+        ex:EntornoVial
+        ex:ObservacionMeteorologica
+    }
+    OPTIONAL { ?nodo a ?clase . }
+}
+GROUP BY ?clase
+ORDER BY DESC(?total)
+```
+
+
+| Clase | Cantidad |
+| :--- | ---: |
+| `ex:AccidenteTransito` | `"124539"^^xsd:integer` |
+| `ex:UbicacionGeo` | `"124539"^^xsd:integer` |
+| `ex:EntornoVial` | `"124539"^^xsd:integer` |
+| `ex:FranjaHoraria` | `"7243"^^xsd:integer` |
+| `ex:ObservacionMeteorologica` | `"7243"^^xsd:integer` | 
+
+
+---
+
+Información recopilada del curso por @carloszealand2005
+
+
+*https://colossal-parent-f2f.notion.site/RDF-Resource-Description-Framework-400788962cf58082bed2ffddf23703c8?source=copy_link*
+
+
+
